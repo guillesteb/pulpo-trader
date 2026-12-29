@@ -1,0 +1,27 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Laboratorio 4</title><pre id="o" style="white-space:pre-wrap">Cargando</pre><script src="data.js"></script><script src="trend.js?v=5"></script><script src="sim.js?v=1"></script><script>
+const o=document.getElementById('o'),di=y=>Math.round((Date.UTC(y,0,1)-D0)/DAY),p=x=>(x*100).toFixed(0),say=x=>{o.textContent=x;return wait(5)};
+(async()=>{try{const{M,N}=await daily((n,t)=>o.textContent='BAJANDO '+n+'/'+t);await say('PREPARANDO');const F=prep(M,N),B=build(F,N),G=grid(B),s0=di(2019)+181,s1=N-2,out=[],P=x=>out.push(x);
+ const R=[];for(let i=0;i<G.length;i++){R.push(sim(B,G[i],s0,s1));if(i%60===0)await say('SIMULANDO '+i+'/'+G.length)}
+ const Y=[2021,2022,2023,2024,2025,2026],at=y=>Math.min(s1,di(y))-s0,row=(n,r)=>{const a=st(r,at(2021)),b=st(r,at(2024));P(`${n} | 21-26 ${p(a.cagr)}%/a sh${a.sh.toFixed(2)} dd${p(a.dd)} | 24-26 ${p(b.cagr)}%/a sh${b.sh.toFixed(2)} dd${p(b.dd)} | ${Y.map(y=>p(st(r,at(y),at(y+1)).tot)).join(' ')}`)};
+ const now=G.findIndex(k=>k.u==='BTC+ETH'&&k.s==='Ruptura 10-90'&&k.g==='no'&&k.vt===.5&&!k.ls&&k.cap===1);
+ P(`SIMULACIONES ${G.length} x ${R[0].length} dias, monedas usadas ${B.C.length}`);const hold=new Float32Array(R[0].length);for(let i=0;i<hold.length;i++)hold[i]=B.C[B.bt[0]].R[i+s0];
+ row('Aguantar BTC',hold);row('Director actual',R[now]);
+ // cada anio elige solo con lo anterior
+ for(const k of[1,20,100,500]){const w=new Float32Array(hold.length),pick=[];for(const y of Y){const a=at(y),b=at(y+1),ord=R.map((r,i)=>[i,st(r,0,a).sh]).sort((x,z)=>z[1]-x[1]).slice(0,k);if(k===1)pick.push(y+': '+lab(G[ord[0][0]]));for(let i=a;i<b;i++){let s=0;for(const[j]of ord)s+=R[j][i];w[i]=s/k}}row('Elige cada anio las '+k+' mejores',w);if(k===1)P(pick.join('\n'))}
+ // que ingredientes ayudan: mediana del sharpe antes y despues de 2024
+ const A=R.map(r=>st(r,0,at(2024)).sh),Z=R.map(r=>st(r,at(2024)).sh),med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+ const mA=A.reduce((x,y)=>x+y)/A.length,mZ=Z.reduce((x,y)=>x+y)/Z.length;let sab=0,saa=0,szz=0;A.forEach((a,i)=>{sab+=(a-mA)*(Z[i]-mZ);saa+=(a-mA)**2;szz+=(Z[i]-mZ)**2});P(`Correlacion antes/despues de 2024: ${(sab/Math.sqrt(saa*szz)).toFixed(2)}. Con ganancia 24-26: ${p(R.filter(r=>st(r,at(2024)).tot>0).length/R.length)}%`);
+ for(const f of['u','s','g','vt','ls','cap'])for(const v of new Set(G.map(k=>k[f]))){const I=G.map((k,i)=>k[f]===v?i:-1).filter(i=>i>=0);P(`${f}=${v}: antes ${med(I.map(i=>A[i])).toFixed(2)} despues ${med(I.map(i=>Z[i])).toFixed(2)}`)}
+ const top=A.map((a,i)=>[i,a]).sort((x,y)=>y[1]-x[1]).slice(0,8);P('MEJORES HASTA 2023');for(const[i]of top)row(lab(G[i]),R[i]);
+ P('MEJORES 24-26 (trampa, solo para comparar)');for(const[i]of Z.map((a,i)=>[i,a]).sort((x,y)=>y[1]-x[1]).slice(0,4))row(lab(G[i]),R[i]);
+ // casos del director: por numero de plazos y mercado
+ {const c={};for(const i of B.be){const x=B.C[i];for(let t=s0;t<s1;t++){const v=Math.round(x.L['Ruptura 10-90'][t]*5),q=(c[v]??=[0,0,0]);q[0]++;q[1]+=x.R[t];q[2]+=x.R[t]>0}}P('DIA SIGUIENTE SEGUN PLAZOS '+Object.entries(c).map(([v,q])=>`${v}/5: ${q[0]} casos ${(q[1]/q[0]*100).toFixed(2)}% acierto ${p(q[2]/q[0])}%`).join(' | '))}
+ // futuros posibles: 10000 anios armados con trozos reales de 20 dias
+ for(const[n,r,a]of[['Director',R[now],0],['Director solo 24-26',R[now],at(2024)],['BTC',hold,0]]){const E=[],D=[];for(let k=0;k<1e4;k++){let e=1,q=1,d=0;for(let j=0;j<365;){let i=a+Math.floor(rnd()*(r.length-a-20));for(let m=0;m<20&&j<365;m++,j++){e*=1+r[i+m];if(e>q)q=e;d=Math.max(d,1-e/q)}}E.push(e-1);D.push(d)}E.sort((x,y)=>x-y);D.sort((x,y)=>x-y);P(`10000 anios ${n}: pierde ${p(E.filter(x=>x<0).length/1e4)}% peor5% ${p(E[500])} mediana ${p(E[5000])} mejor5% ${p(E[9500])} caida mediana ${p(D[5000])} caida mala ${p(D[9500])}`);await wait(5)}
+ // azar: mismo mercado con los dias barajados, 1000 veces
+ {const T=B.be.map(i=>B.C[i].f),a=di(2019),n=N-a,real=st(R[now]).sh-st(hold).sh;let w=0;const X=[],K={...G[now]};for(let k=0;k<1000;k++){const I=Array.from({length:n-1},(_,i)=>i+1);for(let i=I.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[I[i],I[j]]=[I[j],I[i]]}
+  const f2={};['BTCUSDT','ETHUSDT'].forEach((s,q)=>{const c=T[q].c,m={o:new Float64Array(N),c:new Float64Array(N),v:new Float64Array(N).fill(1)};let x=c[a]||1;m.o[a]=m.c[a]=x;I.forEach((d,h)=>{m.o[a+h+1]=x;x*=c[a+d]/c[a+d-1]||1;m.c[a+h+1]=x});f2[s]=m});const F2=mini(f2,N),C=['BTCUSDT','ETHUSDT'].map(s=>{const f=F2[s],Rr=new Float64Array(N);for(let t=f.a;t<N-2;t++)Rr[t]=f.o[t+2]/f.o[t+1]-1;return{f,R:Rr,L:{'Ruptura 10-90':avg(...[10,20,30,60,90].map(K=>don1(f.c,f.a,f.z,K)))}}});
+  const b2={C,be:[0,1],reg:{no:null}},r=sim(b2,K,s0,s1),h=C[0].R.slice(s0,s1),x=st(r).sh-st(h).sh;X.push(x);if(x>=real)w++;if(k%50===0)await say('BARAJANDO '+k)}P(`AZAR: ventaja real de sharpe ${real.toFixed(2)}, barajado mediana ${med(X).toFixed(2)}, lo iguala por azar ${(w/10).toFixed(1)}% de 1000`)}
+ o.textContent='LISTO\n'+out.join('\n')}catch(e){o.textContent='ERROR '+e.stack}})();
+function mini(M,N){const F={};for(const s in M){const m=M[s],a=0;let vv=0;const vol=new Float64Array(N);for(let i=1;i<N;i++){const r=Math.log(m.c[i]/m.c[i-1]);vv+=(r*r-vv)/Math.min(i,45);vol[i]=Math.sqrt(vv*365)}F[s]={...m,a,z:N-1,vol}}return F}
+</script>
