@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Laboratorio 3</title><pre id="o">Cargando</pre><script src="data.js"></script><script src="trend.js"></script><script>
+const o=document.getElementById('o'),di=(y,m=0)=>Math.round((Date.UTC(y,m,1)-D0)/DAY),p=x=>(x*100).toFixed(0);
+(async()=>{const{M,N,live}=await daily((n,t)=>o.textContent='BAJANDO '+n+'/'+t);o.textContent='CALCULANDO';await wait(50);const F=prep(M,N),cut=di(2024),s0=di(2019,6),out=[];
+ const l=(n,c,g)=>{const a=run(F,n,s0,cut,c,g),b=run(F,n,cut,N-2,c,g),Y=[];for(let y=2020;y<=2026;y++){const r=run(F,n,di(y),Math.min(N-2,di(y+1)),c,g);Y.push(p(r.eq-1))}out.push(`${n} c${c} x${g} | A cagr${p(a.cagr)} sh${a.sh?.toFixed(2)} dd${p(a.dd)} | B cagr${p(b.cagr)} sh${b.sh?.toFixed(2)} dd${p(b.dd)} rot${b.turn?.toFixed(0)} | ${Y.join(' ')}`)};
+ for(const n in STR){l(n,.0015,1);await wait(1)}for(const[c,g]of[[.003,1],[.0015,2],[.0015,3]])l('Donchian top20',c,g);
+ const w=don(F,N-1,20,.25,1);o.textContent='LISTO '+Object.keys(F).length+' monedas, '+Object.keys(F).filter(s=>!live.has(s)).length+' retiradas, '+N+' dias\n'+out.join('\n')+'\nHOY '+Object.entries(w).map(x=>x[0]+' '+(x[1]*100).toFixed(1)).join(', ')+'\nU '+uni(F,N-1,20).join(' ')})()
+</script>
