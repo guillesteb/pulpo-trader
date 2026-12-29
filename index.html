@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pulpo"><meta name="theme-color" content="#042322">
+<title>Pulpo trader</title>
+<meta name="claude:search" content="Simulador de trading de criptomonedas con precios reales de Coinbase o Binance y dinero ficticio. Un pulpo agarra con sus tentáculos las monedas que compra. Compara tres estrategias en directo y con datos del pasado.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#07302f;--deep:#042322;--line:#1d4f4c;--ink:#eef7f1;--soft:#a5c6bf;--win:#74e6b6;--loss:#ff8577;--oct:#ffd257}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3,.big{font-family:"Baloo 2",Figtree,sans-serif;line-height:1.1;margin:0}h2{font-size:32px}h3{font-size:21px}
+p{margin:0;max-width:68ch}.soft{color:var(--soft)}.win{color:var(--win)}.loss{color:var(--loss)}
+.band{padding:36px max(4vw,16px)}.in{max-width:1240px;margin:auto}.deep{background:var(--deep)}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--deep);border-radius:10px;padding:6px 14px}
+button{cursor:pointer}button:hover{border-color:var(--soft)}:focus-visible{outline:3px solid var(--oct);outline-offset:2px}
+.main{background:var(--oct);color:#2b2100;border-color:var(--oct);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.sp{justify-content:space-between}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--deep);border-color:var(--ink);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-weight:500;color:var(--soft)}td,th{padding:9px 12px 9px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.scroll{overflow-x:auto}canvas{display:block;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding:14px max(4vw,16px);background:var(--deep)}header h1{font-size:28px}
+#net::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--loss);margin-right:8px}#net.on::before{background:var(--win)}
+#sea{position:relative;height:640px;overflow:hidden;background:linear-gradient(#0d4a47,#07302f 75%)}
+#sea svg{position:absolute;inset:0;width:100%;height:100%}
+.coin{position:absolute;transform:translate(-50%,-50%);width:112px;min-height:64px;padding:6px 4px;border-radius:16px;text-align:center;line-height:1.25;font-size:14px;background:#0a3b39;z-index:2}
+.coin b{display:block;font-size:16px}.coin.scan{border-color:var(--ink)}.coin.sel{background:#155c57}.coin.up{border:2px solid var(--win)}.coin.dn{border:2px solid var(--loss)}
+#hud{position:absolute;left:max(4vw,16px);bottom:24px;z-index:3}#hud .big{font-size:52px}
+#say{position:absolute;right:max(4vw,16px);bottom:30px;z-index:3;max-width:290px;background:var(--ink);color:var(--deep);padding:12px 16px;border-radius:16px 16px 16px 3px}
+#stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}#stats div{font-size:14px;color:var(--soft)}#stats b{display:block;font:700 27px/1.2 "Baloo 2",sans-serif;color:var(--ink)}
+@media(max-width:760px){.coin{width:80px;font-size:13px}#sea{height:760px}#hud .big{font-size:38px}#hud{bottom:12px}#say{max-width:none;left:16px;right:16px;bottom:122px;padding:9px 13px;font-size:14px}#stats{grid-template-columns:repeat(3,minmax(0,1fr))}#stats b{font-size:22px}}
+</style>
+<header><div class="in row sp"><h1>Pulpo trader</h1><span class="soft">Precios reales, dinero ficticio</span><span id="net" role="status">Conectando con el mercado</span></div></header>
+<main>
+<div id="sea"><svg id="art" aria-hidden="true"></svg><div id="coins"></div>
+<div id="hud"><div class="soft" id="hudn"></div><div class="big" id="bal">–</div><div id="ret"></div></div>
+<div id="say">Cargando los precios…</div></div>
+<div class="band deep"><div class="in"><div class="row sp" style="margin-bottom:22px"><div class="seg" id="strats" aria-label="Estrategia"></div><button id="pause">Pausar entradas</button></div><div id="stats"></div><p class="soft" id="rule" style="margin-top:20px"></p></div></div>
+
+<style>#live{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:36px}#candles{height:360px}@media(max-width:900px){#live{grid-template-columns:minmax(0,1fr)}}</style>
+<div class="band"><div class="in" id="live"><section><div class="row sp"><h2 id="ctitle">BTC</h2><span class="soft" id="cinfo"></span></div><canvas id="candles" height="360"></canvas></section>
+<section><h2>Abiertas</h2><div class="scroll" id="open"></div><div class="row sp" style="margin-top:28px"><h2>Cerradas</h2><button id="csv">Descargar historial</button></div><div class="scroll" id="closed"></div></section></div></div>
+
+<style>#res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:24px}#res .big{font-size:44px;margin:6px 0}#res ul{list-style:none;padding:0;margin:12px 0}#res li{padding:7px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}#res li span{min-width:auto}#res li span:last-child{white-space:nowrap}#res li span:first-child{min-width:0}#btc{height:300px;margin-top:24px}progress{width:100%;accent-color:var(--oct)}@media(max-width:900px){#res{grid-template-columns:minmax(0,1fr)}}</style>
+<div class="band deep"><div class="in"><h2>¿Habría funcionado?</h2><p class="soft" style="margin:8px 0 18px">Las mismas reglas aplicadas a velas reales del pasado, con comisiones incluidas.</p>
+<div class="row"><label for="days">Periodo</label><select id="days"><option value="30">30 días</option><option value="90" selected>90 días</option><option value="180">6 meses</option><option value="365">1 año</option></select><button class="main" id="run">Probar</button><span id="btmsg" role="status" class="soft"></span></div>
+<progress id="prog" max="1" value="0" hidden></progress><canvas id="btc" height="300" hidden></canvas><div id="res"></div></div></div>
+
+<style>#cfg{display:grid;align-items:end;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px;margin:18px 0}#cfg label{font-size:14px;color:var(--soft)}#cfg input,#cfg select{width:100%;font-size:16px;color:var(--ink);margin-top:4px}@media(max-width:900px){#cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<div class="band"><div class="in"><h2>Ajustes</h2><div id="cfg">
+<label>Precios de<select id="c-src"><option value="coinbase">Coinbase</option><option value="binance">Binance</option></select></label>
+<label>Saldo inicial (€)<input id="c-start" type="number" min="20"></label>
+<label>Velas de<select id="c-tf"><option value="1m">1 minuto</option><option value="5m">5 minutos</option><option value="15m">15 minutos</option><option value="1h">1 hora</option></select></label>
+<label>Apalancamiento<select id="c-lev"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="5">x5</option><option value="10">x10</option><option value="20">x20</option></select></label>
+<label>Interés diario (%)<input id="c-fund" type="number" min="0" max="1" step="0.01"></label>
+<label>Riesgo por operación, a x1 (%)<input id="c-risk" type="number" min="0.1" max="10" step="0.1"></label>
+<label>Máximo abiertas<input id="c-max" type="number" min="1" max="8"></label>
+<label>Comisión por lado (%)<input id="c-fee" type="number" min="0" max="2" step="0.01"></label>
+<label>Deslizamiento por lado (%)<input id="c-slip" type="number" min="0" max="2" step="0.01"></label></div>
+<div class="row"><button id="apply">Aplicar y empezar de cero</button><span id="cfgmsg" role="status" class="soft"></span></div>
+<p class="soft" style="margin-top:18px">Al aplicar se borran las tres cuentas en directo. El deslizamiento es la diferencia entre el precio que ves y el que consigues. El apalancamiento multiplica por igual lo que ganas, lo que pierdes y las comisiones; el interés se paga por el dinero prestado. La cuenta va en euros y las monedas cotizan en dólares: no se cuenta el cambio entre ambos. Si cierras la página, al volver el pulpo recupera las velas que se perdió. Esto no es asesoramiento financiero y un buen resultado pasado no garantiza el siguiente.</p></div></div>
+</main>
+
+<script src="engine.js"></script>
+<script src="app.js"></script></body></html>
