@@ -1,6 +1,6 @@
 // Director de tendencia. Datos diarios: M[s]={o,c,v} con 0 donde no hay vela. Decide con el cierre de ayer y opera en la apertura siguiente
 const KS=[10,20,30,60,90],mean=a=>a.reduce((x,y)=>x+y,0)/(a.length||1);
-function prep(M,N){const F={};for(const s in M){const m=M[s];let a=0;while(a<N&&!m.c[a])a++;let z=N-1;while(z>a&&!m.c[z])z--;if(z-a<100)continue;for(let i=a+1;i<=z;i++)if(!m.c[i])m.o[i]=m.c[i]=m.c[i-1];
+function split(M,N){const q=Object.keys(M);while(q.length){const s=q.shift(),m=M[s];let on=0,g=0;for(let i=0;i<N;i++){if(m.c[i]){if(on&&g>2){const x=M[s+'~']={o:new Float64Array(N),c:new Float64Array(N),v:new Float64Array(N)};for(let j=i;j<N;j++)for(const k of'ocv'){x[k][j]=m[k][j];m[k][j]=0}q.push(s+'~');break}on=1;g=0}else g++}}} function prep(M,N){split(M,N);const F={};for(const s in M){const m=M[s];let a=0;while(a<N&&!m.c[a])a++;let z=N-1;while(z>a&&!m.c[z])z--;if(z-a<100)continue;for(let i=a+1;i<=z;i++)if(!m.c[i])m.o[i]=m.c[i]=m.c[i-1];
   const vol=new Float64Array(N),liq=new Float64Array(N),sig=KS.map(()=>new Uint8Array(N)),stop=KS.map(()=>0);let vv=0,lq=0;
   for(let i=a;i<=z;i++){if(i>a){const r=Math.log(m.c[i]/m.c[i-1]);vv+=(r*r-vv)/Math.min(i-a,45)}lq+=m.v[i]-(i-30>=a?m.v[i-30]:0);vol[i]=Math.sqrt(vv*365);liq[i]=i-a>=30?lq:0;
    KS.forEach((K,k)=>{if(i-a<K)return;let hi=0,lo=1/0;for(let j=i-K+1;j<=i;j++){if(m.c[j]>hi)hi=m.c[j];if(m.c[j]<lo)lo=m.c[j]}const mid=(hi+lo)/2;if(sig[k][i-1]){stop[k]=Math.max(stop[k],mid);sig[k][i]=m.c[i]>=stop[k]?1:0}else if(m.c[i]>=hi){sig[k][i]=1;stop[k]=mid}})}
