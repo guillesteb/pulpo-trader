@@ -1,0 +1,27 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Laboratorio</title><pre id="o">Cargando</pre><script src="signals.js"></script><script>
+const o=document.getElementById('o'),U='https://data-api.binance.vision/api/v3/',wait=m=>new Promise(r=>setTimeout(r,m)),BAD=/^(USDC|FDUSD|TUSD|USD1|USDE|DAI|EUR|AEUR|EURI|PAXG|XAUT|XUSD|BFUSD|USDP|RLUSD|U|GBP|TRY|USDS|WBTC|WBETH|BNSOL)$/;
+async function get(p){for(let n=0;n<6;n++)try{const r=await fetch(U+p);if(r.status===429||r.status===418){await wait(20000);continue}if(!r.ok)throw 0;return await r.json()}catch{await wait(800*(n+1))}return null}
+// datos[s]={t0,o,h,l,c,v,b}; todas las series alineadas. Devuelve por señal y horizonte la media en puntos básicos, por días
+function study(M,HZ,per){const S=Object.keys(M),n=M[S[0]].c.length,cut=Math.floor(n*2/3),A={};
+ for(const s of S){const X=ind(M[s]);for(const d of[1,-1]){const x=d>0?X:flip(X);for(const k in SIG){const f=SIG[k];for(let i=250;i<n-HZ.at(-1)-1;i++){if(!M[s].v[i]||!f(x,i))continue;for(const H of HZ){if(i<cut&&i+H+1>=cut)continue;const r=d*(M[s].c[i+H]-M[s].o[i+1])*1e4,z=i<cut?0:1,q=((A[k+'|'+H]??=[{},{}])[z][Math.floor(i/per)]??=[0,0]);q[0]+=r;q[1]++}}}}}
+ const st=o=>{const v=Object.values(o),n=v.reduce((a,x)=>a+x[1],0),m=v.reduce((a,x)=>a+x[0],0)/(n||1);return[m,Math.sqrt(v.reduce((a,x)=>a+(x[0]-m*x[1])**2,0))/(n||1),n]};
+ return Object.entries(A).map(([k,z])=>({k,a:st(z[0]),b:st(z[1])}))}
+const f1=x=>`${x[0].toFixed(0)}±${x[1].toFixed(0)}(${x[2]})`;
+function direc(M,S,N){const F={},T0=Math.floor(N*2/3),out=[];
+ for(const s of S){const m=M[s],z={},sd=new Float64Array(N),cv=new Float64Array(N+1),cb=new Float64Array(N+1);let v=0;for(let i=0;i<N;i++){cv[i+1]=cv[i]+m.v[i];cb[i+1]=cb[i]+m.b[i];if(i){const r=m.c[i]-m.c[i-1];v+=(r*r-v)/Math.min(i,240)}sd[i]=Math.sqrt(v)}F[s]={...m,sd,cv,cb}}
+ for(const L of[1,3,12])for(const H of[1,3,12,48])for(const filt of[0,1,2])for(const up of[1,-1]){const R=[[],[]],step=H;
+  for(let t=400;t+H+1<N;t+=step){let best=null,bz=2;for(const s of S){const f=F[s];if(!f.sd[t]||!f.v[t])continue;const z=up*(f.c[t]-f.c[t-L])/(f.sd[t]*Math.sqrt(L));if(z<=bz||z>99)continue;const vol=f.cv[t+1]-f.cv[t+1-L],av=(f.cv[t+1]-f.cv[t-287])/288*L,fl=vol?(f.cb[t+1]-f.cb[t+1-L])/vol:.5;if(filt&&vol<3*av)continue;if(filt==2&&(up>0?fl<.55:fl>.45))continue;bz=z;best=s}
+   if(best)R[t<T0?0:1].push((F[best].c[t+H]-F[best].o[t+1])*1e4-0)}
+  const q=a=>{const n=a.length,m=a.reduce((x,y)=>x+y,0)/(n||1);return[m,Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(n-1||1)/(n||1)),n]};out.push({L,H,filt,up,a:q(R[0]),b:q(R[1])})}
+ return out}
+const f2=x=>`${x[0].toFixed(0)}±${x[1].toFixed(0)}(${x[2]})`;
+async function load(S,tf,min,N){const st=min*6e4,end=Math.floor(Date.now()/st)-1,a=end-N,M={},q=[];let n=0;for(const s of S){const m=M[s]={};for(const k of'ohlcvb')m[k]=new Float64Array(N);for(let f=0;f<N;f+=1000)q.push(async()=>{const d=await get(`klines?symbol=${s}&interval=${tf}&startTime=${(a+f)*st}&endTime=${(a+Math.min(N,f+1000))*st-1}&limit=1000`)||[];for(const k of d){const i=k[0]/st-a;m.o[i]=Math.log(k[1]);m.h[i]=Math.log(k[2]);m.l[i]=Math.log(k[3]);m.c[i]=Math.log(k[4]);m.v[i]=+k[7];m.b[i]=+k[10]}n++})}
+ const T=q.length;await Promise.all(Array.from({length:8},async()=>{while(q.length){const t=Date.now();await q.shift()();o.textContent=R+'BAJANDO '+tf+' '+n+'/'+T;await wait(Math.max(0,190-Date.now()+t))}}));
+ for(const s of S){const m=M[s];if(!m.c[0]){delete M[s];continue}for(let i=1;i<N;i++)if(!m.c[i])m.o[i]=m.h[i]=m.l[i]=m.c[i]=m.c[i-1]}return M}
+let R='';
+(async()=>{const tk=(await get('ticker/24hr')).filter(x=>/^[A-Z0-9]+USDT$/.test(x.symbol)&&!BAD.test(x.symbol.slice(0,-4))&&+x.bidPrice&&x.askPrice/x.bidPrice-1<.0015&&Date.now()-x.closeTime<6e5).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,40),S=tk.map(x=>x.symbol),sp=tk.map(x=>(x.askPrice/x.bidPrice-1)*1e4).sort((a,b)=>a-b);
+ R='spread mediano '+sp[20].toFixed(1)+' pb\n';
+ for(const[tf,min,days]of[['1m',1,20],['5m',5,90],['15m',15,180],['1h',60,540]]){const N=days*1440/min,M=await load(S,tf,min,N);o.textContent=R+'CALCULANDO';await wait(30);R+='== '+tf+' '+Object.keys(M).length+' monedas\n'+study(M,[3,12,36],1440/min).map(x=>x.k+' '+f1(x.a)+' '+f1(x.b)).join('; ')+'\n';
+  if(tf==='5m')R+='== director 5m\n'+direc(M,Object.keys(M),N).map(x=>`${x.up>0?'sube':'baja'} L${x.L} H${x.H} f${x.filt} ${f2(x.a)} ${f2(x.b)}`).join('; ')+'\n'}
+ o.textContent=R+'TERMINADO'})()
+</script>
