@@ -1,0 +1,102 @@
+{
+const $=i=>document.getElementById(i),KEY='enjambre-1',REST=['https://data-api.binance.vision','https://api.binance.com'],WS=['wss://data-stream.binance.vision','wss://stream.binance.com:9443'];
+const G=[['Mezcla','BTC ETH SOL XRP BNB SUI DOGE PEPE WIF BONK PENGU TRUMP'],['Grandes','BTC ETH SOL XRP BNB ADA LINK AVAX LTC DOT SUI TRX'],['Memes','DOGE SHIB PEPE WIF BONK FLOKI PENGU TRUMP NEIRO TURBO MEME BOME']];
+const COL=['#f7931a','#7c8cff','#19fb9b','#4cc9f0','#f3ba2f','#5aa9ff','#e0c15a','#5fd35f','#d8a27a','#ff8c42','#9ad7ff','#ff6b6b'];
+const OPT=[['mode','Mercado',[['live','En directo'],['fast','Acelerado']]],['dur','Tiempo',[[300,'5 min'],[900,'15 min'],[3600,'1 h'],[14400,'4 h']]],['start','Dinero',[[100,'100 €'],[500,'500 €'],[1000,'1.000 €']]],['group','Monedas',G.map((g,i)=>[i,g[0]])],['lev','Apalanca',[[1,'x1'],[3,'x3'],[5,'x5'],[10,'x10']]]];
+const OPT2=[['pace','Ritmo',PACE.map((p,i)=>[i,p.n])],['fee','Comisión',[[0,'0 %'],[.0005,'0,05 %'],[.001,'0,1 %']]],['brake','Freno',[[.1,'-10 %'],[.3,'-30 %'],[.95,'Sin freno']]]];
+const Q=new URLSearchParams(location.search);for(const k in P)if(Q.has(k))P[k]=+Q.get(k);
+let db;try{db=JSON.parse(localStorage.getItem(KEY))}catch{}db??={cfg:{mode:'live',dur:900,start:100,group:0,lev:1,pace:1,fee:.001,brake:.3,max:5},hist:[],active:null};
+const cfg=db.cfg,save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}};
+let syms=[],ag={},px={},buf={},book={},spread={},chg={},last=0,off=0,ws,gen=0,wsn=0,ready=false,sim=null,simMode='',sel='BTC',agg=5,shown=cfg.start,marks={},busy=false,msgAt=0;
+const nf=(x,d=2)=>x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'}),eu=x=>nf(x)+' €',se=x=>(x<0?'−':'+')+nf(Math.abs(x))+' €',sp=(x,d=1)=>(x<0?'−':'+')+nf(Math.abs(x)*100,d)+' %',cl=x=>x<0?'dn':'up',pr=x=>x==null?'–':x>=1000?nf(x,1):x>=1?nf(x,3):nf(x,Math.min(9,3-Math.floor(Math.log10(x)))),hm=t=>new Date(t*1000).toLocaleTimeString('es-ES'),mm=s=>{s=Math.max(0,Math.ceil(s));const h=s/3600|0,m=(s%3600)/60|0;return(h?h+':'+String(m).padStart(2,0):m)+':'+String(s%60).padStart(2,0)};
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),say=t=>$('say').textContent=t,now=()=>(Date.now()+off)/1000;
+
+// ---- Datos reales ----
+async function get(p){let e;for(let n=0;n<4;n++)try{const r=await fetch(REST[n%2]+'/api/v3/'+p,{signal:AbortSignal.timeout(12000)});if(r.status===400)throw Object.assign(Error('no existe'),{no:1});if(r.status===429||r.status===418){await wait(15000);continue}if(!r.ok)throw Error(r.status);return await r.json()}catch(x){if(x.no)throw x;e=x;await wait(500*(n+1))}throw e||Error('límite')}
+async function pool(jobs,n=8){const q=[...jobs];await Promise.all(Array.from({length:n},async()=>{while(q.length)await q.shift()()}))}
+const flat=(t,c)=>({t,o:c,h:c,l:c,c,v:0,b:0});
+// velas de 1 segundo desde a hasta b, sin huecos
+async function hist1(S,a,b,tick){const raw={},out={},jobs=[];for(const s of S){raw[s]=new Map();for(let f=a;f<b;f+=1000)jobs.push(async()=>{const d=await get(`klines?symbol=${s}USDT&interval=1s&startTime=${f*1000}&endTime=${Math.min(b,f+1000)*1000-1}&limit=1000`);for(const k of d)raw[s].set(k[0]/1000,{t:k[0]/1000,o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],b:+k[9]});tick?.(jobs.length)})}
+ await pool(jobs);for(const s of S){const m=raw[s];if(!m.size)continue;let c=m.values().next().value.o;const first=Math.min(...m.keys());c=m.get(first).o;out[s]=[];for(let t=a;t<b;t++){const x=m.get(t)||flat(t,c);c=x.c;out[s].push(x)}}return out}
+function push(s,b){const a=buf[s]??=[];a.push(b);if(a.length>2400)a.splice(0,600)}
+const pend={};
+async function boot(from){const g=++gen;ready=false;ws?.close();ws=null;net(0,'Conectando');$('go').disabled=!sim;const L=G[cfg.group][1].split(' ');
+ try{const r0=Date.now(),t=await get('time');off=t.serverTime-(r0+Date.now())/2;const info={};await pool(L.map(s=>async()=>{try{const x=await get(`ticker/24hr?symbol=${s}USDT`);if(+x.bidPrice&&+x.quoteVolume>5e4&&Date.now()-x.closeTime<6e5)info[s]=x}catch(e){if(!e.no)throw e}}));
+  const S=L.filter(s=>info[s]);const end=from||Math.floor(now())-2,d=await hist1(S,end-3600,end);if(g!==gen)return;
+  syms=S.filter(s=>d[s]);ag={};buf={};px={};for(const s of syms){const x=info[s],a=+x.bidPrice,b=+x.askPrice;spread[s]=(b-a)/((a+b)/2);chg[s]=+x.priceChangePercent/100;ag[s]=new Agent(s,spread[s],sim?.cfg||cfg);pend[s]=new Map();for(const b of d[s]){ag[s].bar(b);push(s,b)}px[s]=d[s].at(-1).c}
+  last=end-1;if(!syms.includes(sel))sel=syms[0];cards();ready=true;connect(g);$('go').disabled=false}
+ catch(e){if(g!==gen)return;net(0,'Sin conexión');say('No llegan los precios de Binance. Reintento en 5 segundos.');await wait(5000);if(g===gen)boot(from)}}
+function net(ok,t){$('net').className=ok?'ok':'';$('net').textContent=(ok?'● ':'○ ')+t}
+function connect(g){msgAt=Date.now();const w=ws=new WebSocket(WS[wsn%2]+'/stream?streams='+syms.flatMap(s=>[s.toLowerCase()+'usdt@kline_1s',s.toLowerCase()+'usdt@depth10']).join('/'));
+ w.onmessage=m=>{if(g!==gen||w!==ws)return;msgAt=Date.now();net(1,simMode==='fast'?'Repetición':'Mercado en directo');const{stream,data}=JSON.parse(m.data),s=stream.split('usdt@')[0].toUpperCase();if(!ag[s])return;
+  if(data.k){const k=data.k;off+=((data.E-Date.now())-off)*.02;if(simMode!=='fast')px[s]=+k.c;if(k.x)pend[s].set(k.t/1000,{t:k.t/1000,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,b:+k.V})}
+  else book[s]={b:data.bids.map(x=>[+x[0],+x[1]]),a:data.asks.map(x=>[+x[0],+x[1]]),t:Date.now()}};
+ w.onclose=()=>{if(g===gen&&w===ws){wsn++;setTimeout(()=>g===gen&&connect(g),1500)}}}
+// precio real al que se compra y se vende, según el libro de órdenes
+function quote(s){const b=book[s],h=spread[s]/2;return b&&Date.now()-b.t<5000&&simMode!=='fast'?[b.b[0][0],b.a[0][0]]:[px[s]*(1-h),px[s]*(1+h)]}
+let catching=false;
+async function clock(){if(!ready||catching||simMode==='fast')return;const T=Math.floor(now())-2;
+ if(T-last>25){if(!sim&&T-last>180)return boot();catching=true;const g=gen;try{const to=sim?Math.min(T,Math.max(last+1,sim.t1+1)):T;say('Poniéndome al día…');const d=await hist1(syms,last+1,to);if(g!==gen)return;for(let i=0;i<to-last-1;i++){}const n=to-last-1;for(let i=0;i<n;i++){const b={};for(const s of syms)b[s]=d[s]?.[i]||flat(last+1,buf[s].at(-1).c);second(last+1,b,1)}say('')}catch{}finally{catching=false}return}
+ while(last<T){const t=last+1,b={};for(const s of syms){b[s]=pend[s].get(t)||flat(t,buf[s].at(-1).c);pend[s].delete(t);if(pend[s].size>60)pend[s].clear()}second(t,b,0)}}
+function second(t,b,old){for(const s of syms){push(s,b[s]);ag[s].bar(b[s]);if(old)px[s]=b[s].c}last=t;if(sim&&simMode==='live')advance(t,old?s=>[px[s]*(1-spread[s]/2),px[s]*(1+spread[s]/2)]:quote,old)}
+function advance(t,q,quiet){for(const e of sim.step(t,ag,px,q)){(marks[e.s]??=[]).push({t,d:e.open?e.d:0,x:e.open?e.e:e.x,pnl:e.pnl});feed(e,t);if(!quiet&&!e.open)pop(e)}
+ if(simMode==='live'&&t%5===0&&!sim.done)keep();if(sim.done)finish()}
+function keep(){db.active={...sim,last,group:cfg.group};save()}
+
+// ---- Simulación ----
+let lock;
+async function start(){if(sim||busy)return;marks={};$('feed').innerHTML='';const c={...cfg};
+ if(cfg.mode==='live'){for(const s of syms){ag[s].cfg=c;ag[s].rt=2*c.fee+spread[s]}sim=new Sim(c,last);simMode='live';keep();ui();try{lock=await navigator.wakeLock?.request('screen')}catch{}return}
+ busy=true;ui();try{const g=gen,to=Math.floor(now())-5,a=to-c.dur-3600;let n=0;const d=await hist1(syms,a,to,k=>say(`Descargando el mercado real: ${Math.round(++n/k*100)} %`));if(g!==gen)throw 0;simMode='fast';ready=false;buf={};
+  for(const s of syms){ag[s]=new Agent(s,spread[s],c);for(let i=0;i<3600;i++){ag[s].bar(d[s][i]);push(s,d[s][i])}px[s]=d[s][3599].c}
+  sim=new Sim(c,a+3600);busy=false;ui();say('Reproduciendo el mercado real a toda velocidad');const per=c.dur/900;let i=0,acc=0;
+  const run=()=>{if(simMode!=='fast'||!sim)return;acc+=per;while(acc>=1&&i<c.dur&&sim){acc--;const t=a+3600+i;for(const s of syms){const b=d[s][3600+i];px[s]=b.c;push(s,b);ag[s].bar(b)}last=t;i++;if(i===c.dur)sim.t1=t;advance(t,quote,per>4)}if(sim)setTimeout(run,33)};run()}
+ catch{busy=false;simMode='';sim=null;ui();say('No he podido descargar el mercado. Prueba otra vez.');boot()}}
+function finish(){const r=sim.sum(px),fast=simMode==='fast',T=sim.trades,h={t:Date.now(),m:simMode,g:G[cfg.group][0],dur:sim.cfg.dur,start:sim.cfg.start,e:r.e,lev:sim.cfg.lev,n:r.n};db.hist.unshift(h);db.hist.length=Math.min(db.hist.length,60);db.active=null;save();
+ const best=T.reduce((m,x)=>!m||x.pnl>m.pnl?x:m,0),worst=T.reduce((m,x)=>!m||x.pnl<m.pnl?x:m,0),dl=[['Compras y ventas',r.n],['Acertadas',r.n?nf(r.win*100,0)+' %':'–'],['Mejor',best?`${best.s} ${se(best.pnl)}`:'–'],['Peor',worst?`${worst.s} ${se(worst.pnl)}`:'–'],['Pagado en comisiones',eu(r.fees)],['Sin comisiones habrías hecho',sp(r.raw)]];
+ $('ec').innerHTML=`<p class="s">${sim.done}, ${mm(sim.curve.at(-1)[0]-sim.t0)} de mercado</p><div class="n">${eu(r.e)}</div><p class="${cl(r.e-h.start)}" style="font-size:22px;font-weight:700">${se(r.e-h.start)} (${sp(r.ret)})</p><dl>${dl.map(x=>`<dt class="s">${x[0]}<dd>${x[1]}`).join('')}</dl><button id="ok" style="width:100%;background:var(--go);color:#101500;font-weight:700">Hacer otra</button>`;
+ $('end').hidden=false;shown=r.e;final=sim;sim=null;simMode='';lock?.release?.();ui();history1();$('ok').onclick=()=>{$('end').hidden=true;final=null;shown=cfg.start;say('')};$('ok').focus();boot()}
+let final=null;
+$('go').onclick=start;$('stop').onclick=()=>{if(sim)sim.t1=0,simMode==='live'?advance(last+1,quote):0};
+
+// ---- Tanda de simulaciones con momentos al azar del último mes ----
+async function windows(n,dur,tick){const W=[];for(let k=0;k<n;k++){const a=Math.floor(now()-7200-dur-Math.random()*30*86400);W.push({a,d:await hist1(syms,a,a+3600+dur,j=>tick(k,j))})}return W}
+$('batch').onclick=async()=>{if(sim||busy||!syms.length)return;busy=true;ui();const n=10,dur=Math.min(3600,cfg.dur),c={...cfg,dur};let q=0;try{const W=await windows(n,dur,(k,j)=>{$('br').textContent=`Descargando ${Math.round(++q/(j*n)*100)} %`}),R=[];for(const w of W){await wait(5);R.push(runAll(w.d,spread,c,w.a,3600))}
+ const av=R.reduce((s,r)=>s+r.ret,0)/n,raw=R.reduce((s,r)=>s+r.raw,0)/n,m=Math.max(.001,...R.map(r=>Math.abs(r.ret)));
+ $('br').innerHTML=`<p style="margin:12px 0"><b>Ganan ${R.filter(r=>r.ret>0).length} de ${n}.</b> Media: <b class="${cl(av)}">${sp(av,2)}</b>. Sin comisiones: ${sp(raw,2)}.</p>`+R.map(r=>`<div style="display:grid;grid-template-columns:1fr 1fr 80px;align-items:center;height:20px"><i style="justify-self:end;height:12px;background:var(--dn);width:${r.ret<0?-r.ret/m*100:0}%"></i><i style="height:12px;background:var(--up);width:${r.ret>0?r.ret/m*100:0}%"></i><span style="text-align:right" class="${cl(r.ret)}">${sp(r.ret,2)}</span></div>`).join('')}catch{$('br').textContent='No he podido descargarlo. Prueba otra vez en un minuto.'}busy=false;ui()};
+if(Q.has('lab'))(async()=>{while(!ready)await wait(500);const L=$('labo');L.hidden=false;const n=+Q.get('lab')||12,out=[];let q=0;const W=await windows(n,3600,(k,j)=>{L.textContent='LAB '+(++q)+'/'+j*n});
+ for(const fee of[0,.0005,.001])for(const pace of[0,1,2])for(const force of[undefined,0,1,2]){await wait(1);const R=W.map(w=>runAll(w.d,spread,{...cfg,lev:1,start:100,brake:.95,dur:3600,fee,pace,force},w.a,3600)),f=(k,z)=>{const x=R.filter((_,i)=>z<0||i%2===z).map(r=>r[k]);return x.reduce((a,b)=>a+b,0)/x.length};out.push([fee,pace,force??'auto','n'+f('n',-1).toFixed(0),'w'+f('win',-1).toFixed(2),'A'+(f('ret',0)*100).toFixed(2),'B'+(f('ret',1)*100).toFixed(2),'raw'+(f('raw',-1)*100).toFixed(2)].join(' '))}
+ L.textContent='FIN '+JSON.stringify(P)+' '+syms.map(s=>s+(spread[s]*1e4).toFixed(1)).join(' ')+'\n'+out.join('\n')})();
+
+// ---- Pantalla ----
+const opts=(el,O)=>{el.innerHTML=O.map(o=>`<div class="o" style="margin-bottom:8px"><span class="s">${o[1]}</span><div role="group" aria-label="${o[1]}">${o[2].map(([v,t],i)=>`<button data-k="${o[0]}" data-i="${i}" aria-pressed="${cfg[o[0]]===v}" class="${cfg[o[0]]===v?'on':''}">${t}</button>`).join('')}</div></div>`).join('');el.onclick=e=>{const k=e.target.dataset.k;if(!k||sim||busy)return;const v=O.find(o=>o[0]===k)[2][e.target.dataset.i][0];if(cfg[k]===v)return;cfg[k]=v;save();opts(el,O);if(k==='start')shown=v;if(k==='group')boot();else for(const s in ag)ag[s].rt=2*cfg.fee+spread[s]}};
+function ui(){const on=!!sim;$('opts').hidden=$('more').hidden=on;$('go').hidden=on;$('stop').hidden=!on;$('go').disabled=busy||!ready;$('batch').disabled=busy;$('stop').textContent=simMode==='fast'?'Parar':'Parar y cerrar todo'}
+function feed(e,t){const d=document.createElement('div');d.className='f';d.innerHTML=`<span class="s">${hm(t)}</span><b>${e.s}</b><span>${e.open?`<span class="${e.d>0?'up':'dn'}">${e.d>0?'▲ Sube':'▼ Baja'}</span> ${eu(e.q*e.e)} · ${TAC[e.k]}`:`Cierra a los ${mm(e.t-e.t0)} · ${e.why}`}</span><b class="${e.open?'':cl(e.pnl)}">${e.open?'':se(e.pnl)}</b>`;$('feed').prepend(d);while($('feed').children.length>80)$('feed').lastChild.remove()}
+function pop(e){const c=$('a-'+e.s);if(!c)return;const f=document.createElement('span');f.className='fl '+cl(e.pnl);f.textContent=se(e.pnl);c.append(f);setTimeout(()=>f.remove(),1800)}
+function history1(){$('hist').innerHTML=db.hist.length?db.hist.slice(0,12).map(h=>`<div class="hi"><span>${new Date(h.t).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · ${h.g} · ${mm(h.dur)} · x${h.lev}</span><b>${eu(h.e)}</b><b class="${cl(h.e-h.start)}">${sp(h.e/h.start-1)}</b></div>`).join(''):'<p class="s" style="padding:12px 0">Todavía ninguna.</p>'}
+// cada agente tiene su bicho de píxeles, sacado de su nombre
+function bug(cv,s,c){cv.width=cv.height=9;const x=cv.getContext('2d');let h=7;for(const k of s)h=(h*31+k.charCodeAt())>>>0;x.fillStyle=c;for(let r=1;r<8;r++)for(let k=0;k<4;k++){h=(h*1103515245+12345)>>>0;if((h>>>16)%5>1||(r===3&&k>1)){x.fillRect(1+k,r,1,1);x.fillRect(7-k,r,1,1)}}x.fillRect(2,2,5,4);x.fillStyle='#07090c';x.fillRect(3,3,1,1);x.fillRect(5,3,1,1)}
+function cards(){$('agents').innerHTML=syms.map(s=>`<button class="a" id="a-${s}"><span class="h"><canvas></canvas><span style="flex:1"><b>${s}</b><br><span class="s p"></span></span><span class="g"></span></span><canvas class="k"></canvas><span class="st"></span><span class="m" style="display:block"><i></i></span></button>`).join('');syms.forEach((s,i)=>{bug($('a-'+s).querySelector('canvas'),s,COL[i%12]);$('a-'+s).onclick=()=>{sel=s;if(innerWidth<821)$('ch').scrollIntoView({behavior:'smooth'})}});
+ const t=syms.map(s=>`<span>${s} ${pr(px[s])} <span class="${cl(chg[s])}">${sp(chg[s],2)}</span></span>`).join('');$('tape').firstChild.innerHTML=t+t}
+const ctx=cv=>{const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(2,devicePixelRatio||1);if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return[x,w,h]};
+function candles(cv,s,a,step,big){const[x,w,h]=ctx(cv),R=big?74:0,n=Math.floor((w-R)/step),B=buf[s];if(!B?.length)return;const K=[];for(let i=B.length-1;i>=0;i--){const b=B[i],k=Math.floor(b.t/a),z=K[0];if(!z||z.k!==k){if(K.length>=n)break;K.unshift({k,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v})}else{z.o=b.o;z.h=Math.max(z.h,b.h);z.l=Math.min(z.l,b.l);z.v+=b.v}}
+ const P1=sim?.pos[s],L=K.at(-1);if(px[s]){L.c=px[s];L.h=Math.max(L.h,L.c);L.l=Math.min(L.l,L.c)}let lo=Math.min(...K.map(k=>k.l)),hi=Math.max(...K.map(k=>k.h));if(P1){lo=Math.min(lo,P1.e);hi=Math.max(hi,P1.e)}if(hi===lo){hi*=1.0005;lo*=.9995}const vh=big?54:14,Y=p=>6+(hi-p)/(hi-lo)*(h-vh-14),mv=Math.max(...K.map(k=>k.v))||1;
+ if(big){x.font='12px JetBrains Mono,monospace';x.textBaseline='middle';for(let i=0;i<5;i++){const p=lo+(hi-lo)*i/4;x.fillStyle='#161c24';x.fillRect(0,Y(p),w-R,1);x.fillStyle='#8b97a5';x.fillText(pr(p),w-R+6,Y(p))}}
+ K.forEach((k,i)=>{const X=(n-K.length+i)*step,c=k.c>=k.o?'#17d991':'#ff4263',W=Math.max(1,step-(step>5?2:1));x.fillStyle=c+'44';x.fillRect(X,h-k.v/mv*vh,W,k.v/mv*vh);x.fillStyle=c;x.fillRect(X+W/2-.5,Y(k.h),1,Math.max(1,Y(k.l)-Y(k.h)));x.fillRect(X,Math.min(Y(k.o),Y(k.c)),W,Math.max(1.5,Math.abs(Y(k.o)-Y(k.c))))});
+ const k0=K[0].k,X=t=>(n-K.length+Math.floor(t/a)-k0+.5)*step;
+ for(const m of(marks[s]||[]).slice(-40)){if(Math.floor(m.t/a)<k0)continue;const u=m.d||0,y=Y(m.x),r=big?6:4;x.fillStyle=u?u>0?'#17d991':'#ff4263':m.pnl>=0?'#d3ff3a':'#fff';x.beginPath();if(u){x.moveTo(X(m.t),y+u*3);x.lineTo(X(m.t)-r,y+u*(3+r*1.6));x.lineTo(X(m.t)+r,y+u*(3+r*1.6))}else x.arc(X(m.t),y,r*.75,0,7);x.fill()}
+ const hl=(p,c,t)=>{x.fillStyle=c;for(let i=0;i<w-R;i+=8)x.fillRect(i,Y(p),4,1);if(big){x.fillRect(w-R,Y(p)-10,R,20);x.fillStyle='#07090c';x.fillText(t,w-R+6,Y(p))}};if(P1)hl(P1.e,'#eef2f6',big?'Entrada':'');if(big)hl(L.c,L.c>=L.o?'#17d991':'#ff4263',pr(L.c))}
+function curve(){const[x,w,h]=ctx($('curve')),S=sim||final;const D=S?[...S.curve,[Math.max(last,S.curve.at(-1)[0]),sim?S.eq(px):S.curve.at(-1)[1]]]:null,s0=S?S.cfg.start:cfg.start;if(!D){const B=(buf[sel]||[]).slice(-900);if(!B.length)return;let lo=1/0,hi=0;for(const b of B){lo=Math.min(lo,b.c);hi=Math.max(hi,b.c)}x.strokeStyle='#2b3542';x.lineWidth=2;x.beginPath();B.forEach((b,i)=>x.lineTo(i/(B.length-1)*w,h-16-(b.c-lo)/(hi-lo||1)*(h-40)));x.stroke();return}
+ let lo=s0*.998,hi=s0*1.002;for(const d of D){lo=Math.min(lo,d[1]);hi=Math.max(hi,d[1])}const span=Math.max(20,D.at(-1)[0]-S.t0),X=t=>(t-S.t0)/span*(w-14),Y=v=>h-12-(v-lo)/(hi-lo)*(h-34),up=D.at(-1)[1]>=s0,c=up?'#17d991':'#ff4263';
+ x.fillStyle='#2b3542';for(let i=0;i<w;i+=8)x.fillRect(i,Y(s0),4,1);const g=x.createLinearGradient(0,0,0,h);g.addColorStop(up?0:1,c+'55');g.addColorStop(up?1:0,c+'00');x.beginPath();D.forEach(d=>x.lineTo(X(d[0]),Y(d[1])));const e=D.at(-1);x.lineTo(X(e[0]),Y(s0));x.lineTo(0,Y(s0));x.fillStyle=g;x.fill();x.beginPath();D.forEach(d=>x.lineTo(X(d[0]),Y(d[1])));x.strokeStyle=c;x.lineWidth=2.5;x.lineJoin='round';x.stroke();x.fillStyle=c;x.beginPath();x.arc(X(e[0]),Y(e[1]),5,0,7);x.fill()}
+function draw(){const S=sim,v=S?S.eq(px):final?shown:cfg.start,s0=S?S.cfg.start:cfg.start;shown+=(v-shown)*.35;if(Math.abs(v-shown)<.005)shown=v;$('eq').textContent=eu(shown);$('eq').className=S?cl(v-s0):'';
+ if(S){$('pl').textContent=`${se(v-s0)} (${sp(v/s0-1,2)})`;$('pl').className=cl(v-s0);$('clock').textContent=mm(S.t1-last);$('lab').textContent=`${Object.keys(S.pos).length} abiertas · ${S.trades.length} cerradas · x${S.cfg.lev}`}
+ else{$('pl').textContent=ready?`${syms.length} agentes listos`:busy?'Preparando':'Conectando con el mercado';$('pl').className='s';$('clock').textContent='';$('lab').textContent='Dinero ficticio'}
+ curve();for(const s of syms){const e=$('a-'+s),a=ag[s],p=S?.pos[s];if(!e)continue;const g=p&&p.d*p.q*(px[s]-p.e)-p.fee;e.className='a'+(p?p.d>0?' L':' C':'')+(s===sel?' sel':'');e.querySelector('.p').textContent=pr(px[s]);const q=e.querySelector('.g'),o=e.querySelector('.st');q.textContent=p?se(g):'';q.className='g '+cl(g||0);o.textContent=p?`${p.d>0?'▲ Sube':'▼ Baja'} · ${mm(last-p.t)}`:a.txt;o.className='st '+(p?p.d>0?'up':'dn':'s');e.querySelector('i').style.width=(p?100:a.heat*100)+'%';candles(e.querySelector('.k'),s,5,5)}
+ if(sel){$('bn').textContent=`${sel}  ${pr(px[sel])} $`;candles($('big'),sel,agg,9,1);const b=book[sel];if(b&&simMode!=='fast'){const n=5,m=Math.max(...b.b.slice(0,n).map(x=>x[1]),...b.a.slice(0,n).map(x=>x[1])),r=(x,c,d)=>`<div style="background:linear-gradient(${d},${c}33 ${x[1]/m*100}%,transparent 0)"><span style="color:${c}">${pr(x[0])}</span><span class="s">${nf(x[1]*x[0],0)} $</span></div>`;let H='';for(let i=0;i<n;i++)if(b.b[i]&&b.a[i])H+=r(b.b[i],'#17d991','270deg')+r(b.a[i],'#ff4263','90deg');$('book').innerHTML=H}}}
+const agb=()=>{$('bars').innerHTML=[[5,'5 s'],[15,'15 s'],[60,'1 min']].map(a=>`<button class="${a[0]===agg?'on':''}" data-a="${a[0]}">${a[1]}</button>`).join('')};$('bars').onclick=e=>{if(e.target.dataset.a){agg=+e.target.dataset.a;agb()}};
+agb();opts($('opts'),OPT);opts($('opts2'),OPT2);history1();
+let from;if(db.active){const A=db.active;cfg.group=A.group;sim=Object.assign(Object.create(Sim.prototype),A);simMode='live';from=A.last+1;ui();opts($('opts'),OPT);for(const t of sim.trades.slice(-20))feed(t,t.t)}
+boot(from);setInterval(clock,250);setInterval(draw,200);
+setInterval(()=>{if(ready&&simMode!=='fast'&&Date.now()-msgAt>12000){net(0,'Reconectando');wsn++;ws?.close();connect(gen)}},4000);
+}
