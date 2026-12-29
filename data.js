@@ -1,0 +1,7 @@
+// Velas diarias reales de todas las monedas contra USDT, también las retiradas
+const D0=Date.UTC(2019,0,1),DAY=864e5,U='https://data-api.binance.vision/api/v3/',wait=m=>new Promise(r=>setTimeout(r,m));
+const BAD=/^(USDC|USDS|BUSD|TUSD|USDP|PAX|FDUSD|USD1|USDE|DAI|UST|USTC|SUSD|EUR|AEUR|EURI|GBP|AUD|TRY|PAXG|XAUT|XUSD|BFUSD|RLUSD|U|WBTC|WBETH|BNSOL|BTCST|.*(UP|DOWN|BULL|BEAR))$/,OK=/^(JUP|SYRUP|PUMP)$/;
+async function get(p){for(let n=0;n<7;n++)try{const r=await fetch(U+p);if(r.status===429||r.status===418){await wait(20000);continue}if(!r.ok)throw 0;return await r.json()}catch{await wait(700*(n+1))}return null}
+async function daily(tick,only){const x=await get('exchangeInfo'),N=Math.floor((Date.now()-D0)/DAY),S=x.symbols.filter(s=>s.quoteAsset==='USDT'&&/^[A-Z0-9]+$/.test(s.symbol)&&(OK.test(s.baseAsset)||!BAD.test(s.baseAsset))&&(!only||only(s))),M={},q=[...S];let n=0;
+ await Promise.all(Array.from({length:8},async()=>{while(q.length){const s=q.shift().symbol,m={o:new Float64Array(N),c:new Float64Array(N),v:new Float64Array(N)};let a=D0,k=0;for(;;){const d=await get(`klines?symbol=${s}&interval=1d&startTime=${a}&endTime=${D0+N*DAY-1}&limit=1000`)||[];for(const b of d){const i=Math.round((b[0]-D0)/DAY);if(i<N){m.o[i]=+b[1];m.c[i]=+b[4];m.v[i]=+b[7];k++}}if(d.length<1000)break;a=d.at(-1)[0]+DAY}if(k)M[s]=m;tick(++n,S.length)}}));
+ return{M,N,live:new Set(S.filter(s=>s.status==='TRADING').map(s=>s.symbol))}}
