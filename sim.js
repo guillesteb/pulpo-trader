@@ -1,0 +1,24 @@
+// Miles de simulaciones con velas diarias reales. Decide con el cierre de t, opera en la apertura de t+1
+const don1=(c,a,z,K)=>{const S=new Float32Array(c.length);let on=0,st=0;for(let i=a+K;i<=z;i++){let hi=0,lo=1/0;for(let j=i-K+1;j<=i;j++){const x=c[j];if(x>hi)hi=x;if(x<lo)lo=x}const mid=(hi+lo)/2;if(on){st=Math.max(st,mid);on=c[i]>=st?1:0}else if(c[i]>=hi){on=1;st=mid}S[i]=on}return S};
+const ema=(c,a,z,n)=>{const E=new Float64Array(c.length);let e=c[a];for(let i=a;i<=z;i++){e+=(c[i]-e)*2/(n+1);E[i]=e}return E};
+const ma=(c,a,z,K)=>{const E=new Float64Array(c.length);let s=0;for(let i=a;i<=z;i++){s+=c[i];if(i-K>=a)s-=c[i-K];E[i]=i-a>=K-1?s/K:1/0}return E};
+const avg=(...A)=>A[0].map((_,i)=>{let s=0;for(const x of A)s+=x[i];return s/A.length});
+const cond=(c,a,z,w,f)=>{const S=new Float32Array(c.length);for(let i=a+w;i<=z;i++)S[i]=f(i)?1:0;return S};
+function signals(c,a,z){const D={},d=K=>D[K]??=don1(c,a,z,K),m=K=>{const E=ma(c,a,z,K);return cond(c,a,z,K,i=>c[i]>E[i])},r=K=>cond(c,a,z,K,i=>c[i]>c[i-K]),x=(p,q)=>{const P=ema(c,a,z,p),Q=ema(c,a,z,q);return cond(c,a,z,q,i=>P[i]>Q[i])};
+ const e12=ema(c,a,z,12),e26=ema(c,a,z,26),mac=e12.map((v,i)=>v-e26[i]),sg=ema(mac,a,z,9);
+ const bb=new Float32Array(c.length),dip=new Float32Array(c.length),rsi=new Float32Array(c.length);{let on=0,o2=0,o3=0,g=0,l=0;const M=ma(c,a,z,20);for(let i=a+1;i<=z;i++){const q=c[i]/c[i-1]-1;g+=(Math.max(q,0)-g)/14;l+=(Math.max(-q,0)-l)/14;if(i-a<20)continue;let s=0;for(let j=i-19;j<=i;j++)s+=(c[j]-M[i])**2;s=Math.sqrt(s/20);on=on?+(c[i]>M[i]):+(c[i]>M[i]+2*s);o2=o2?+(c[i]<M[i]):+(c[i]<M[i]-2*s);const R=100-100/(1+g/(l||1e-9));o3=o3?+(R<55):+(R<30);bb[i]=on;dip[i]=o2;rsi[i]=o3}}
+ const dm=avg(d(10),d(20),d(30),d(60),d(90)),mm=avg(m(20),m(50),m(100)),rm=avg(r(14),r(28),r(56),r(112)),xm=avg(x(8,32),x(16,64),x(32,128)),m1=m(100);
+ return{'Ruptura 5-20':avg(d(5),d(10),d(20)),'Ruptura 10-90':dm,'Ruptura 50-200':avg(d(50),d(100),d(150),d(200)),'Ruptura 20':d(20),'Ruptura 60':d(60),'Media 20':m(20),'Media 50':m(50),'Media 100':m1,'Media 200':m(200),'Medias mezcla':mm,'Impulso 28':r(28),'Impulso 90':r(90),'Impulso mezcla':rm,'Cruce medias':xm,'MACD':cond(c,a,z,35,i=>mac[i]>sg[i]),'Bollinger ruptura':bb,'Bollinger rebote':dip,'RSI rebote':rsi,'Ruptura+media100':dm.map((v,i)=>v*m1[i]),'Todas tendencia':avg(dm,mm,rm,xm)}}
+const FEE=.0015,FUND=.0003;
+function build(F,N){const top=[],set=new Set(['BTCUSDT','ETHUSDT']);for(let t=0;t<N;t++){const u=uni(F,t,20);top.push(u);u.forEach(s=>set.add(s))}const names=[...set],ix=Object.fromEntries(names.map((s,i)=>[s,i]));
+ const C=names.map(s=>{const f=F[s],R=new Float64Array(N);for(let t=f.a;t<N-1;t++){if(f.z<t+1)continue;R[t]=(t+2<=f.z?f.o[t+2]:f.c[f.z])/f.o[t+1]-1}const inv=f.c.map(x=>x?1/x:0);return{f,R,L:signals(f.c,f.a,f.z),S:signals(inv,f.a,f.z)}});
+ const b=F.BTCUSDT,g=K=>{const E=ma(b.c,b.a,b.z,K);return cond(b.c,b.a,b.z,K,i=>b.c[i]>E[i])};return{C,N,top:top.map(u=>u.map(s=>ix[s])),reg:{no:null,'BTC>100d':g(100),'BTC>200d':g(200)},bt:[ix.BTCUSDT],et:[ix.ETHUSDT],be:[ix.BTCUSDT,ix.ETHUSDT]}}
+const UN={BTC:0,ETH:0,'BTC+ETH':0,Top5:5,Top10:10,Top20:20};
+function grid(B){const G=[];for(const u in UN)for(const s of Object.keys(B.C[0].L))for(const g in B.reg)for(const vt of[.25,.5,.75,1])for(const ls of[0,1])for(const cap of[1,2])G.push({u,s,g,vt,ls,cap});return G}
+const lab=k=>`${k.u} · ${k.s} · filtro ${k.g} · riesgo ${k.vt} · ${k.ls?'sube y baja':'solo sube'} · max x${k.cap}`;
+function sim(B,k,t0,t1,fee=FEE){const{C}=B,n=k.u==='BTC'||k.u==='ETH'?1:k.u==='BTC+ETH'?2:UN[k.u],W=new Float64Array(C.length),Q=new Float64Array(C.length),out=new Float32Array(t1-t0),g=B.reg[k.g];let act=[],ops=0;
+ for(let t=t0;t<t1;t++){const list=n===1?(k.u==='BTC'?B.bt:B.et):n===2?B.be:B.top[t];let tot=0;const now=[];for(let j=0;j<Math.min(n,list.length);j++){const i=list[j],c=C[i],f=c.f;if(t-f.a<90||f.z<t+1)continue;let x=c.L[k.s][t];if(k.ls)x-=c.S[k.s][t];if(g&&!g[t]&&x>0)x=0;if(!x)continue;const w=x*Math.min(k.cap,k.vt/f.vol[t])/n;Q[i]=w;tot+=Math.abs(w);now.push(i)}
+  const sc=tot>k.cap?k.cap/tot:1;let r=0,gr=0;const nx=[];for(const i of now)if(!W[i])act.push(i);for(const i of act){const a=W[i],b=Q[i]*sc;Q[i]=0;let w=a;if(!b||Math.abs(a-b)>=.2*Math.abs(b)||a*b<0){r-=Math.abs(b-a)*fee;w=b;if(b!==a)ops++}W[i]=w;if(w){nx.push(i);gr+=Math.abs(w)}}act=nx;
+  r-=Math.max(0,gr-1)*FUND;let q=0;for(const i of act){const x=C[i].R[t],y=W[i]*x;q+=y;W[i]*=1+x}r+=q;if(r<-.99)r=-.99;for(const i of act)W[i]/=1+q;out[t-t0]=r}out.ops=ops;return out}
+function st(R,a=0,b=R.length){let e=1,p=1,d=0,m=0,v=0;for(let i=a;i<b;i++){e*=1+R[i];if(e>p)p=e;d=Math.max(d,1-e/p);m+=R[i]}m/=b-a;for(let i=a;i<b;i++)v+=(R[i]-m)**2;return{tot:e-1,cagr:e**(365/(b-a))-1,dd:d,sh:m/Math.sqrt(v/(b-a)||1e-12)*Math.sqrt(365)}}
+let seed=7;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
