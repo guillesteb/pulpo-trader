@@ -9,6 +9,7 @@ header{display:flex;align-items:center;justify-content:space-between;padding:10p
 main{max-width:1200px;margin:auto;padding:10px;display:grid;gap:12px}.box{background:var(--p);border:1px solid var(--l);border-radius:12px;padding:16px}
 #curve{height:220px;margin:12px 0}#go{width:100%;min-height:56px;font:700 19px "Space Grotesk",system-ui;border:0;background:var(--go);color:#101500}.r{display:flex;gap:8px;flex-wrap:wrap}
 .g{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:4px 10px;padding:11px 0;border-top:1px solid var(--l);align-items:center}.g i{width:12px;height:12px;border-radius:3px}.g b{font:700 17px "Space Grotesk",system-ui}.g .e{font:700 21px "Space Grotesk",system-ui;text-align:right}.g p{grid-column:2/-1;font-size:13px;color:var(--s)}
+#mc{height:320px}#mk button{flex:1;padding:4px 2px;font-size:13px}#mk .on{background:#222b36;border-color:var(--ink);font-weight:700}
 #map{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:4px}#map div{border-radius:6px;padding:7px 4px;text-align:center;font-size:12px;line-height:1.3}#map b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis}
 #feed{max-height:320px;overflow:auto}.f{display:grid;grid-template-columns:86px 62px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--l);font-size:13px}.f b:nth-child(2){overflow:hidden;text-overflow:ellipsis}
 </style><script src="fx.js?v=3" defer></script></head><body>
@@ -16,9 +17,10 @@ main{max-width:1200px;margin:auto;padding:10px;display:grid;gap:12px}.box{backgr
 <main>
 <section class="box"><h2>Liga de agentes</h2><p class="s" id="lab">Cada agente juega con 300 € ficticios.</p><canvas id="curve"></canvas><div id="tab"></div></section>
 <section class="box" id="ctl"><button id="go" disabled>Empezar la liga desde hoy</button><p class="s" id="say" style="margin-top:10px" role="status">Cargando el mercado.</p><button id="old" style="width:100%;margin-top:10px" disabled>Ver cómo les habría ido los últimos 30 días</button></section>
+<section class="box"><h2>MACD en directo, velas de 5 minutos</h2><div class="r" id="mk"></div><p id="mt" style="margin:10px 0">Cargando.</p><canvas id="mc"></canvas><p class="s" style="font-size:13px;margin-top:8px"><span style="color:#3d8bff">━</span> MACD <span style="color:#ff9f1c">━</span> Señal. ▲ compra, ▼ vende, al cerrar la vela. ▲ gris: estaba plano o bajando, se la salta el agente sin planas.</p></section>
 <section class="box"><h2>Todas las criptos, en directo</h2><p class="s" id="ms" style="margin-bottom:10px">Cargando.</p><div id="map"></div></section>
 <section class="box"><h2>Compras y ventas</h2><div id="feed"><p class="s">Aquí sale cada movimiento.</p></div></section>
-<p class="s" style="font-size:13px;padding:0 6px">Precios reales de Binance y dinero ficticio. Se descuenta un 0,15 % al entrar y otro al salir. "Sube" gana si el precio sube; "Baja" gana si cae. No es asesoramiento financiero.</p>
+<p class="s" style="font-size:13px;padding:0 6px">Precios reales de Binance y dinero ficticio. Coste como en Quantfury: sin comisión, solo la diferencia entre compra y venta de Binance, medida al empezar la liga. "Sube" gana si el precio sube; "Baja" gana si cae. No es asesoramiento financiero.</p>
 <div class="r"><a class="b" href="director.html">Director</a><a class="b" href="./">Modo rápido</a></div>
 </main><button id="stop" hidden></button><div id="end" hidden></div>
-<script src="data.js"></script><script src="trend.js?v=5"></script><script src="liga.js?v=1"></script><script src="centralita.js?v=1"></script></body></html>
+<script src="data.js"></script><script src="trend.js?v=5"></script><script src="liga.js?v=3"></script><script src="centralita.js?v=3"></script></body></html>
